@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 
+from app.api.datasets import clear_transient_datasets, get_transient_dataset
+from app.auth import get_current_user_id
 from app.main import app
 
 
@@ -85,3 +87,25 @@ def test_explanation_endpoint_returns_offline_evidence_without_provider() -> Non
         assert result.json()["status"] == "complete"
         assert result.json()["provider"] == "offline"
         assert result.json()["evidence"]
+
+
+def test_transient_dataset_ids_are_scoped_to_verified_user() -> None:
+    current_user = {"id": "user-a"}
+    app.dependency_overrides[get_current_user_id] = lambda: current_user["id"]
+    try:
+        with TestClient(app) as client:
+            upload = client.post(
+                "/api/v1/datasets/inspect",
+                files={"file": ("scoped.csv", b"value\n1\n2\n", "text/csv")},
+            )
+            dataset_id = upload.json()["dataset_id"]
+            assert get_transient_dataset(dataset_id, "user-a").owner_id == "user-a"
+            current_user["id"] = "user-b"
+            denied = client.post(
+                "/api/v1/analyses/eda",
+                json={"dataset_id": dataset_id},
+            )
+            assert denied.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        clear_transient_datasets()

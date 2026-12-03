@@ -33,7 +33,7 @@ infra/          Docker and deployment configuration
 docs/           Product and engineering decisions
 ```
 
-## Run locally (Phase 1)
+## Run locally (Phases 1–5)
 
 Open two terminals from the repository root.
 
@@ -43,7 +43,9 @@ cd apps/api
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
-python -m uvicorn app.main:app --reload --port 8000
+Copy-Item .env.example .env
+# Fill DATAINSIGHT_SUPABASE_URL and DATAINSIGHT_SUPABASE_PUBLISHABLE_KEY to enable hosted auth
+python -m uvicorn app.main:app --reload --port 8000 --env-file .env
 ```
 
 ```powershell
@@ -51,6 +53,7 @@ python -m uvicorn app.main:app --reload --port 8000
 cd apps/web
 npm install
 Copy-Item .env.local.example .env.local
+# Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to the same project
 npm run dev
 ```
 
@@ -84,3 +87,6 @@ No secrets belong in source control. `.env.local.example` contains only a safe l
 ## Security note
 
 Do not upload regulated or highly sensitive data to a public deployment until its hosting region, retention, deletion, access policies, and subprocessors have been reviewed. Phase 1–4 local development is not a claim of production compliance.
+
+
+The Supabase migrations live in `supabase/migrations/`. Phase 5 provisions owner-scoped projects, dataset metadata, analysis runs, and the private `business-datasets` Storage bucket. The web client uses the publishable key under Row Level Security. FastAPI validates each hosted-mode bearer token through Supabase Auth and scopes its transient dataset IDs to the verified user. To use the attached development project, copy its URL and publishable key into `apps/web/.env.local` and `apps/api/.env`; the committed examples intentionally contain blanks/placeholders.

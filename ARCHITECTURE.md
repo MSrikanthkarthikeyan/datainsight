@@ -136,3 +136,12 @@ The contract evolves with each phase. No route accepts arbitrary code or free-fo
 ### Implemented AI boundary (Phase 4)
 
 The explanation endpoint recomputes its requested analysis from the server-side transient dataset; clients cannot submit fabricated metrics as facts. The provider adapter receives only bounded summary/evidence strings and never a file or row payload. Gemini is blocked unless per-request consent is true. Ollama URLs are restricted to localhost to avoid forwarding data to an arbitrary network service. Provider responses are capped, parsed as JSON, and every returned claim must cite known evidence IDs; invalid output falls back to a deterministic evidence summary. This validation checks references, not the semantic truth of prose, so generated recommendations remain suggestions for review.
+
+
+### Persistence and hosted auth (Phase 5)
+
+The Supabase project stores `projects`, `datasets`, and immutable `analysis_runs`. Dataset profiles stored in Postgres omit sample values; original files use the private `business-datasets` bucket under `{user_id}/{project_id}/{dataset_id}/{filename}`. Storage and table policies derive ownership from `auth.uid()` and never use user-editable metadata claims. Only authenticated roles receive table grants, and every exposed table has RLS enabled.
+
+The Next.js app stores Auth sessions in cookies using `@supabase/ssr`; `src/proxy.ts` refreshes claims and applies the no-cache headers required for refreshed sessions. The browser only receives the publishable key. In hosted mode, FastAPI validates each bearer token against Supabase Auth's `/auth/v1/user` endpoint and binds transient dataset IDs to that verified user. With Supabase variables omitted, the local ephemeral MVP remains usable without authentication. No service-role key is used by this app.
+
+Persistent deletion removes the user's Storage object and then deletes its dataset row; database cascade removes analysis history. Analysis exports contain computed results and configuration as downloadable JSON.

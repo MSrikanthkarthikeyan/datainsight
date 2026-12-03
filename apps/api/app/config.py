@@ -10,6 +10,8 @@ class Settings:
     max_cells: int = int(os.getenv("DATAINSIGHT_MAX_CELLS", 5_000_000))
     dataset_ttl_seconds: int = int(os.getenv("DATAINSIGHT_DATASET_TTL_SECONDS", 1800))
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    supabase_url: str = os.getenv("DATAINSIGHT_SUPABASE_URL", "")
+    supabase_publishable_key: str = os.getenv("DATAINSIGHT_SUPABASE_PUBLISHABLE_KEY", "")
     gemini_model: str = os.getenv("DATAINSIGHT_GEMINI_MODEL", "gemini-3.5-flash-lite")
     ollama_base_url: str = os.getenv("DATAINSIGHT_OLLAMA_URL", "http://localhost:11434")
     ollama_model: str = os.getenv("DATAINSIGHT_OLLAMA_MODEL", "llama3.2")

@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!apps/web/.env.local.example
 apps/web/.env.local
 apps/web/.next/
 apps/web/node_modules/

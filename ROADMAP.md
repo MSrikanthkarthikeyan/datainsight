@@ -1,6 +1,6 @@
 # DataInsight Roadmap
 
-Status: **Phases 0–4 complete. Phase 5 is next.** Phases 1–4 form the first functional MVP; each phase has its own plan, build, verification, and documentation review before moving forward.
+Status: **Phases 0–5 complete. Phase 6 is next.** Phases 1–4 form the first functional MVP; each phase has its own plan, build, verification, and documentation review before moving forward.
 
 ## Phase 0 — Product and architecture
 
@@ -78,6 +78,14 @@ Status: **Phases 0–4 complete. Phase 5 is next.** Phases 1–4 form the first 
 
 **Acceptance:** multi-user isolation verified at the DB and Storage policies; service secrets stay server-side; users can export/delete their work; reloading a project restores its analysis history.
 
+**Build delivered:** Created a dedicated free-tier-compatible Supabase project in `ap-south-1`; added cookie-based Next.js sign-up/sign-in, PKCE email confirmation, session refresh proxy, private file storage, saved projects/datasets, persisted sanitized profiles and analysis results, history view, JSON report exports, dataset downloads, and deletion. Applied two migrations for owner-scoped Postgres RLS, explicit authenticated grants, and private Storage policies. FastAPI validates user tokens with Supabase Auth when configured and scopes transient datasets by verified user; local mode remains available with auth disabled.
+
+**Verification:** 22 API tests pass including user ownership boundaries; Ruff, ESLint, and optimized Next build pass. Live API check returned 200 for health and 401 for upload without a token; Supabase Data API returned zero projects for an anonymous request. Migrations are present in the connected project and verified through table inspection, migration history, and a clean Supabase security-advisor result.
+
+**Limitations:** sign-up and email confirmation were not exercised with a real mailbox/account. Cross-user isolation was validated through RLS policy inspection/advisors and transient-store tests; a second authenticated account test remains for Phase 6. Dataset restore currently supports download and re-upload; saved result history can be viewed after reload.
+
+**Status:** complete.
+
 ## Phase 6 — Public-release readiness
 
 **Build:** security review, dependency/update process, automated test and CI pipeline, resource limits, observability without sensitive data, rate limiting, accessibility/performance work, Docker deployment, backup/restore and incident guidance.
@@ -97,3 +105,4 @@ Possible work, prioritized by customer evidence: SQL connectors, scheduled refre
 | 2026-12-03 | 2 | Added computed EDA, bounded Plotly chart payloads, and evidence-backed findings. 11 API tests, lint/build, and live API smoke pass. |
 | 2026-12-03 | 3 | Added supervised model selection, clustering, anomaly detection, constrained forecasting, evaluation baselines, and permutation importance. 16 API tests, Ruff, ESLint, and production build pass. |
 | 2026-12-03 | 4 | Added consent-gated Gemini, localhost Ollama, offline evidence summaries, response validation, and dashboard controls. 21 API tests, Ruff, ESLint, and production build pass. |
+| 2026-12-03 | 5 | Added Supabase Auth, RLS-backed private workspaces and file storage, persisted analysis history, delete/export, and API token ownership checks. 22 API tests, Ruff, ESLint, build, live auth gate, and Supabase security advisor pass. |

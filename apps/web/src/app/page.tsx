@@ -1,8 +1,10 @@
 "use client";
 
-import { ChangeEvent, DragEvent, useCallback, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { EDAChart, type EDAChartData } from "@/components/eda-chart";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 type ColumnProfile = {
   name: string;
@@ -35,6 +37,8 @@ type EDAResult = {
 type MLTask = "classification" | "regression" | "clustering" | "anomaly" | "forecast";
 type MLResult = { status: "complete" | "unsupported"; task: MLTask; summary: string; rationale: string[]; metrics: Record<string, number>; baseline_metrics: Record<string, number>; selected_model: string | null; row_count: number; feature_count: number; details: Record<string, unknown> };
 type InsightResult = { provider: "offline" | "ollama" | "gemini"; status: "complete" | "fallback"; summary: string; claims: { evidence_ids: string[]; observation: string; recommendation: string }[]; evidence: { id: string; fact: string }[]; notice?: string | null };
+type SavedDataset = { id: string; name: string; storage_path: string; format: string; size_bytes: number; created_at: string };
+type HistoryItem = { id: string; analysis_type: string; created_at: string; config_json: Record<string, unknown>; result_json: Record<string, unknown> };
 type CleaningOptions = { drop_duplicate_rows: boolean; drop_empty_rows: boolean; trim_strings: boolean };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -69,7 +73,18 @@ async function readApiError(response: Response) {
   }
 }
 
+async function dataApiFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (isSupabaseConfigured()) {
+    const { data } = await createClient().auth.getSession();
+    if (!data.session) throw new Error("Your sign-in expired. Sign in again to continue.");
+    headers.set("Authorization", `Bearer ${data.session.access_token}`);
+  }
+  return fetch(input, { ...init, headers });
+}
+
 export default function Home() {
+  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -94,18 +109,137 @@ export default function Home() {
   const [insightSource, setInsightSource] = useState<"eda" | "ml">("eda");
   const [insights, setInsights] = useState<InsightResult | null>(null);
   const [isExplaining, setIsExplaining] = useState(false);
+  const [authReady, setAuthReady] = useState(() => !isSupabaseConfigured());
+  const [userEmail, setUserEmail] = useState("");
+  const [userId, setUserId] = useState("");
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [savedStoragePath, setSavedStoragePath] = useState("");
+  const [saveNotice, setSaveNotice] = useState("");
+  const [analysisHistory, setAnalysisHistory] = useState<HistoryItem[]>([]);
+  const [savedDatasets, setSavedDatasets] = useState<SavedDataset[]>([]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+    let active = true;
+    async function loadAccount() {
+      const { data, error } = await supabase.auth.getUser();
+      if (!active) return;
+      if (error || !data.user) { router.replace("/login"); return; }
+      setUserId(data.user.id); setUserEmail(data.user.email || "");
+      const { data: project, error: projectError } = await supabase.from("projects").select("id").order("created_at", { ascending: true }).limit(1).maybeSingle();
+      if (projectError) { setSaveNotice("Workspace could not be loaded. Check that the Supabase migrations are applied."); setAuthReady(true); return; }
+      let selected = project;
+      if (!selected) {
+        const created = await supabase.from("projects").insert({ name: "My workspace" }).select("id").single();
+        if (created.error) { setSaveNotice("Your account is ready, but workspace setup could not complete."); setAuthReady(true); return; }
+        selected = created.data;
+      }
+      setWorkspaceId(selected.id);
+      const [{ data: history }, { data: datasets }] = await Promise.all([
+        supabase.from("analysis_runs").select("id,analysis_type,created_at,config_json,result_json").eq("project_id", selected.id).order("created_at", { ascending: false }).limit(10),
+        supabase.from("datasets").select("id,name,storage_path,format,size_bytes,created_at").eq("project_id", selected.id).order("created_at", { ascending: false }).limit(20),
+      ]);
+      if (active && history) setAnalysisHistory(history as typeof analysisHistory);
+      if (active && datasets) setSavedDatasets(datasets as SavedDataset[]);
+      if (active) setAuthReady(true);
+    }
+    void loadAccount();
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || !session) router.replace("/login");
+      else { setUserId(session.user.id); setUserEmail(session.user.email || ""); }
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, [router]);
+
+  const persistDataset = useCallback(async (selectedFile: File, dataset: Inspection) => {
+    if (!isSupabaseConfigured() || !userId) return;
+    const supabase = createClient();
+    let projectId = workspaceId;
+    if (!projectId) {
+      const { data, error } = await supabase.from("projects").insert({ name: "My workspace" }).select("id").single();
+      if (error) throw error;
+      projectId = data.id; setWorkspaceId(projectId);
+    }
+    const safeFilename = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-160);
+    const storagePath = `${userId}/${projectId}/${dataset.dataset_id}/${safeFilename}`;
+    const { error: uploadError } = await supabase.storage.from("business-datasets").upload(storagePath, selectedFile, { contentType: selectedFile.type || "application/octet-stream", upsert: false });
+    if (uploadError) throw uploadError;
+    const profile = { ...dataset.profile, columns: dataset.profile.columns.map((column) => ({ name: column.name, inferred_type: column.inferred_type, null_count: column.null_count, null_percent: column.null_percent, unique_count: column.unique_count, likely_identifier: column.likely_identifier, constant: column.constant })) };
+    const { error: insertError } = await supabase.from("datasets").insert({ id: dataset.dataset_id, project_id: projectId, name: dataset.filename, storage_path: storagePath, format: dataset.format, size_bytes: selectedFile.size, row_count: dataset.profile.row_count, column_count: dataset.profile.column_count, profile_json: profile });
+    if (insertError) { await supabase.storage.from("business-datasets").remove([storagePath]); throw insertError; }
+    setSavedStoragePath(storagePath); setSaveNotice("Saved to your private workspace.");
+    const { data: saved } = await supabase.from("datasets").select("id,name,storage_path,format,size_bytes,created_at").eq("id", dataset.dataset_id).single();
+    if (saved) setSavedDatasets((current) => [saved as SavedDataset, ...current.filter((item) => item.id !== saved.id)].slice(0, 20));
+  }, [userId, workspaceId]);
+
+  async function persistAnalysis(analysisType: "eda" | "ml" | "insights", config: Record<string, unknown>, result: unknown) {
+    if (!isSupabaseConfigured() || !workspaceId || !inspection || !savedStoragePath) return;
+    const supabase = createClient();
+    const resultJson = JSON.parse(JSON.stringify(result)) as Record<string, unknown>;
+    const profile = resultJson.profile as { columns?: Record<string, unknown>[] } | undefined;
+    if (profile?.columns) profile.columns = profile.columns.map((column) => Object.fromEntries(Object.entries(column).filter(([key]) => key !== "sample_values")));
+    const { error } = await supabase.from("analysis_runs").insert({ project_id: workspaceId, dataset_id: inspection.dataset_id, analysis_type: analysisType, config_json: { ...config, dataset_id: inspection.dataset_id, dataset_name: inspection.filename }, result_json: resultJson });
+    if (error) { setSaveNotice("Analysis finished, but could not be saved to history."); return; }
+    setSaveNotice("Analysis saved to your workspace history.");
+    const { data } = await supabase.from("analysis_runs").select("id,analysis_type,created_at,config_json,result_json").eq("project_id", workspaceId).order("created_at", { ascending: false }).limit(10);
+    if (data) setAnalysisHistory(data as typeof analysisHistory);
+  }
+
+  async function deleteSavedDataset() {
+    if (!inspection || !savedStoragePath) return;
+    const saved = savedDatasets.find((item) => item.id === inspection.dataset_id);
+    if (saved) await deleteSavedRecord(saved);
+  }
+
+  async function deleteSavedRecord(dataset: SavedDataset) {
+    if (!window.confirm(`Delete ${dataset.name} and its saved analysis history? This cannot be undone.`)) return;
+    const supabase = createClient();
+    const { error: storageError } = await supabase.storage.from("business-datasets").remove([dataset.storage_path]);
+    if (storageError) { setSaveNotice("The private file could not be deleted. Please retry."); return; }
+    const { error } = await supabase.from("datasets").delete().eq("id", dataset.id);
+    if (error) { setSaveNotice("File removed, but its database record could not be deleted."); return; }
+    if (inspection?.dataset_id === dataset.id) setSavedStoragePath("");
+    setSavedDatasets((current) => current.filter((item) => item.id !== dataset.id)); setAnalysisHistory((current) => current.filter((item) => item.config_json.dataset_id !== dataset.id)); setSaveNotice("Saved dataset and its analysis history deleted.");
+  }
+
+  async function signOut() {
+    if (!isSupabaseConfigured()) return;
+    await createClient().auth.signOut();
+    router.replace("/login");
+  }
+
+  async function downloadSavedDataset(dataset: SavedDataset) {
+    const { data, error } = await createClient().storage.from("business-datasets").createSignedUrl(dataset.storage_path, 60);
+    if (error || !data?.signedUrl) { setSaveNotice("Could not create a private download link. Please retry."); return; }
+    window.location.assign(data.signedUrl);
+  }
+
+  function downloadAnalysisReport(item: HistoryItem) {
+    const report = { product: "DataInsight", created_at: item.created_at, analysis_type: item.analysis_type, configuration: item.config_json, computed_result: item.result_json };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `datainsight-${item.analysis_type}-${new Date(item.created_at).toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const inspectFile = useCallback(async (selected: File) => {
     setError(""); setCleaning(null); setEda(null); setMlResult(null); setInspection(null); setFile(selected); setIsUploading(true);
     try {
       const body = new FormData(); body.append("file", selected);
-      const response = await fetch(`${API_URL}/api/v1/datasets/inspect`, { method: "POST", body });
+      const response = await dataApiFetch(`${API_URL}/api/v1/datasets/inspect`, { method: "POST", body });
       if (!response.ok) throw new Error(await readApiError(response));
-      setInspection(await response.json());
+      const inspected: Inspection = await response.json();
+      setInspection(inspected);
+      try { await persistDataset(selected, inspected); }
+      catch { setSaveNotice("Upload analyzed in this session, but could not be saved to your private workspace."); }
     } catch (reason) {
       setError(getErrorMessage(reason));
     } finally { setIsUploading(false); }
-  }, []);
+  }, [persistDataset]);
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
@@ -121,7 +255,7 @@ export default function Home() {
     if (!inspection) return;
     setIsPreviewing(true); setError("");
     try {
-      const response = await fetch(`${API_URL}/api/v1/datasets/${inspection.dataset_id}/cleaning-preview`, {
+      const response = await dataApiFetch(`${API_URL}/api/v1/datasets/${inspection.dataset_id}/cleaning-preview`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(options),
       });
       if (!response.ok) throw new Error(await readApiError(response));
@@ -133,7 +267,7 @@ export default function Home() {
     if (!inspection || !cleaning) return;
     setIsApplying(true); setError("");
     try {
-      const response = await fetch(`${API_URL}/api/v1/datasets/${inspection.dataset_id}/clean`, {
+      const response = await dataApiFetch(`${API_URL}/api/v1/datasets/${inspection.dataset_id}/clean`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(options),
       });
       if (!response.ok) throw new Error(await readApiError(response));
@@ -145,12 +279,14 @@ export default function Home() {
     if (!inspection) return;
     setIsAnalyzing(true); setError(""); setEda(null);
     try {
-      const response = await fetch(`${API_URL}/api/v1/analyses/eda`, {
+      const response = await dataApiFetch(`${API_URL}/api/v1/analyses/eda`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dataset_id: inspection.dataset_id }),
       });
       if (!response.ok) throw new Error(await readApiError(response));
-      setEda(await response.json());
+      const result: EDAResult = await response.json();
+      setEda(result);
+      await persistAnalysis("eda", {}, result);
     } catch (reason) { setError(getErrorMessage(reason)); }
     finally { setIsAnalyzing(false); }
   }
@@ -158,12 +294,14 @@ export default function Home() {
     if (!inspection) return;
     setIsModeling(true); setError(""); setMlResult(null);
     try {
-      const response = await fetch(`${API_URL}/api/v1/analyses/ml`, {
+      const response = await dataApiFetch(`${API_URL}/api/v1/analyses/ml`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dataset_id: inspection.dataset_id, task: mlTask, target: mlTarget || undefined, date_column: dateColumn || undefined }),
       });
       if (!response.ok) throw new Error(await readApiError(response));
-      setMlResult(await response.json());
+      const result: MLResult = await response.json();
+      setMlResult(result);
+      await persistAnalysis("ml", { task: mlTask, target: mlTarget, date_column: dateColumn }, result);
     } catch (reason) { setError(getErrorMessage(reason)); }
     finally { setIsModeling(false); }
   }
@@ -171,12 +309,14 @@ export default function Home() {
     if (!inspection) return;
     setIsExplaining(true); setError(""); setInsights(null);
     try {
-      const response = await fetch(`${API_URL}/api/v1/analyses/explain`, {
+      const response = await dataApiFetch(`${API_URL}/api/v1/analyses/explain`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dataset_id: inspection.dataset_id, analysis: insightSource, task: insightSource === "ml" ? mlTask : undefined, target: insightSource === "ml" ? mlTarget || undefined : undefined, date_column: insightSource === "ml" ? dateColumn || undefined : undefined, provider: insightProvider, external_data_consent: insightProvider === "gemini" && externalConsent }),
       });
       if (!response.ok) throw new Error(await readApiError(response));
-      setInsights(await response.json());
+      const result: InsightResult = await response.json();
+      setInsights(result);
+      await persistAnalysis("insights", { analysis: insightSource, provider: insightProvider, task: mlTask, target: mlTarget }, result);
     } catch (reason) { setError(getErrorMessage(reason)); }
     finally { setIsExplaining(false); }
   }
@@ -184,6 +324,8 @@ export default function Home() {
     setOptions((current) => ({ ...current, [key]: !current[key] }));
     setCleaning(null);
   }
+
+  if (isSupabaseConfigured() && !authReady) return <main className="auth-shell"><section className="auth-card"><span className="loader" /><p>Loading your private workspace…</p></section></main>;
 
   return (
     <div className="app-shell">
@@ -200,17 +342,18 @@ export default function Home() {
           <a href="#profile" className="nav-item"><span className="nav-icon">◫</span>Dataset profile</a>
         </nav>
         <div className="sidebar-spacer" />
-        <div className="privacy-note"><span className="privacy-icon">◈</span><div><strong>Your data stays yours</strong><p>Uploads are processed temporarily and expire after 30 minutes.</p></div></div>
-        <div className="sidebar-footer"><span className="status-dot" />Local workspace <span className="version">MVP · 0.1</span></div>
+        <div className="privacy-note"><span className="privacy-icon">◈</span><div><strong>Your data stays yours</strong><p>{isSupabaseConfigured() ? "Private storage and saved history protected by your account." : "Uploads are processed temporarily and expire after 30 minutes."}</p></div></div>
+        <div className="sidebar-footer"><span className="status-dot" />{isSupabaseConfigured() ? "Private workspace" : "Local workspace"} <span className="version">MVP · 0.1</span></div>
       </aside>
 
       <main className="main-content" id="top">
         <header className="topbar">
           <div className="breadcrumbs"><span>Workspace</span><span className="crumb-sep">/</span><strong>Data onboarding</strong></div>
-          <div className="topbar-right"><span className="local-badge"><span className="status-dot" />Local processing</span><span className="avatar">M</span></div>
+          <div className="topbar-right"><span className="local-badge"><span className="status-dot" />{isSupabaseConfigured() ? "Private workspace" : "Local processing"}</span>{userEmail ? <><span className="account-email">{userEmail}</span><button className="auth-signout" type="button" onClick={() => void signOut()}>Sign out</button></> : <span className="avatar">M</span>}</div>
         </header>
 
         <div className="page-content" id="upload">
+          {saveNotice && <div className="save-notice" role="status">{saveNotice}</div>}
           <div className="eyebrow"><span className="eyebrow-line" />YOUR BUSINESS, IN FOCUS</div>
           <div className="page-heading-row">
             <div><h1>Bring your data into focus.</h1><p className="page-subtitle">Start with a dataset. We’ll help you understand what’s inside.</p></div>
@@ -230,7 +373,7 @@ export default function Home() {
           {error && <div className="error-banner" role="alert"><span>!</span><div><strong>We couldn’t process this dataset</strong><p>{error}</p></div><button type="button" onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
 
           {inspection && <>
-            <section className="dataset-banner"><div className="file-symbol"><span>{inspection.format.toUpperCase() === "XLSX" ? "X" : inspection.format.toUpperCase() === "JSON" ? "{}" : "▤"}</span></div><div className="dataset-title"><span className="section-kicker">DATASET READY TO EXPLORE</span><h2>{inspection.filename}</h2><p>Uploaded just now <span>·</span> temporary workspace <span>·</span> expires in {Math.ceil(inspection.expires_in_seconds / 60)} min</p></div><div className="dataset-actions"><Button className="primary-button analyze-button" disabled={isAnalyzing} onClick={() => void runEda()}>{isAnalyzing ? <><span className="button-spinner" />Analyzing</> : "Explore insights"}<span>→</span></Button><Button variant="outline" className="secondary-button replace-button" onClick={() => inputRef.current?.click()}>Replace file</Button></div><input ref={inputRef} className="sr-only" type="file" accept=".csv,.xlsx,.xls,.json" onChange={onFileChange} aria-label="Replace dataset file" /></section>
+            <section className="dataset-banner"><div className="file-symbol"><span>{inspection.format.toUpperCase() === "XLSX" ? "X" : inspection.format.toUpperCase() === "JSON" ? "{}" : "▤"}</span></div><div className="dataset-title"><span className="section-kicker">DATASET READY TO EXPLORE</span><h2>{inspection.filename}</h2><p>Uploaded just now <span>·</span> {savedStoragePath ? "private workspace copy saved" : "temporary workspace"} <span>·</span> expires in {Math.ceil(inspection.expires_in_seconds / 60)} min</p></div><div className="dataset-actions"><Button className="primary-button analyze-button" disabled={isAnalyzing} onClick={() => void runEda()}>{isAnalyzing ? <><span className="button-spinner" />Analyzing</> : "Explore insights"}<span>→</span></Button><Button variant="outline" className="secondary-button replace-button" onClick={() => inputRef.current?.click()}>Replace file</Button>{savedStoragePath && <Button variant="outline" className="secondary-button replace-button" onClick={() => void deleteSavedDataset()}>Delete saved copy</Button>}</div><input ref={inputRef} className="sr-only" type="file" accept=".csv,.xlsx,.xls,.json" onChange={onFileChange} aria-label="Replace dataset file" /></section>
             <section className="metric-grid" id="profile" aria-label="Dataset summary">
               <Metric label="ROWS" value={formatNumber(inspection.profile.row_count)} note="records detected" icon="↕" />
               <Metric label="COLUMNS" value={formatNumber(inspection.profile.column_count)} note="fields detected" icon="▥" />
@@ -289,6 +432,8 @@ export default function Home() {
 
             <section className="preview-section"><div className="section-heading"><div><span className="section-kicker">A QUICK LOOK</span><h2>Data preview</h2></div><span className="preview-count">First {formatNumber(inspection.preview.length)} rows</span></div><div className="columns-card table-preview"><div className="table-scroll"><table><thead><tr>{inspection.profile.columns.map((column) => <th key={column.name}>{column.name}</th>)}</tr></thead><tbody>{inspection.preview.slice(0, 8).map((row, rowIndex) => <tr key={rowIndex}>{inspection.profile.columns.map((column) => <td key={`${rowIndex}-${column.name}`}>{formatCell(row[column.name])}</td>)}</tr>)}</tbody></table></div></div></section>
           </>}
+          {analysisHistory.length > 0 && <section className="preview-section"><div className="section-heading"><div><span className="section-kicker">SAVED WORKSPACE</span><h2>Recent analysis history</h2></div><span className="preview-count">{analysisHistory.length} recent runs</span></div><div className="columns-card history-list">{analysisHistory.map((item) => <div key={item.id}><span className="history-kind">{item.analysis_type}</span><strong>{String(item.config_json.dataset_name || "Dataset analysis")}</strong><time>{new Date(item.created_at).toLocaleString()}</time><button className="auth-signout" type="button" onClick={() => downloadAnalysisReport(item)}>Download report</button><details><summary>View saved result</summary><pre>{JSON.stringify(item.result_json, null, 2)}</pre></details></div>)}</div></section>}
+          {savedDatasets.length > 0 && <section className="preview-section"><div className="section-heading"><div><span className="section-kicker">PRIVATE STORAGE</span><h2>Saved datasets</h2></div><span className="preview-count">{savedDatasets.length} files</span></div><div className="columns-card history-list">{savedDatasets.map((dataset) => <div key={dataset.id}><span className="history-kind">{dataset.format}</span><strong>{dataset.name}</strong><time>{new Date(dataset.created_at).toLocaleDateString()} · {fileSize(dataset.size_bytes)}</time><button className="auth-signout" type="button" onClick={() => void downloadSavedDataset(dataset)}>Download original</button><button className="auth-signout" type="button" onClick={() => void deleteSavedRecord(dataset)}>Delete</button></div>)}</div></section>}
 
           <footer className="page-footer"><span>DataInsight <i>·</i> A clearer view of your business</span><span>Processing stays in this workspace <b>◈</b></span></footer>
         </div>

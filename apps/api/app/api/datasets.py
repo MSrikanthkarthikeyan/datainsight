@@ -5,10 +5,11 @@ from datetime import datetime, timedelta, timezone
 import uuid
 
 import pandas as pd
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from app.analytics.ingest import IngestError, load_dataframe
 from app.analytics.profile import preview_rows, profile_frame
+from app.auth import get_current_user_id
 from app.config import settings
 from app.models import CleaningOptions, CleaningPreview, DatasetInspection
 
@@ -20,6 +21,7 @@ class TransientDataset:
     filename: str
     frame: pd.DataFrame
     expires_at: datetime
+    owner_id: str | None
 
 
 _datasets: dict[str, TransientDataset] = {}
@@ -39,7 +41,7 @@ def clear_transient_datasets() -> None:
     _datasets.clear()
 
 
-def _get_dataset(dataset_id: str) -> TransientDataset:
+def _get_dataset(dataset_id: str, owner_id: str | None = None) -> TransientDataset:
     _purge_expired()
     dataset = _datasets.get(dataset_id)
     if dataset is None:
@@ -50,11 +52,16 @@ def _get_dataset(dataset_id: str) -> TransientDataset:
                 "message": "This temporary dataset expired. Upload it again to continue.",
             },
         )
+    if dataset.owner_id != owner_id:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "dataset_not_found", "message": "This temporary dataset is unavailable in your workspace."},
+        )
     return dataset
 
 
-def get_transient_dataset(dataset_id: str) -> TransientDataset:
-    return _get_dataset(dataset_id)
+def get_transient_dataset(dataset_id: str, owner_id: str | None = None) -> TransientDataset:
+    return _get_dataset(dataset_id, owner_id)
 
 
 def _cleaned(frame: pd.DataFrame, options: CleaningOptions) -> tuple[pd.DataFrame, int, int, int]:
@@ -76,7 +83,9 @@ def _cleaned(frame: pd.DataFrame, options: CleaningOptions) -> tuple[pd.DataFram
 
 
 @router.post("/inspect", response_model=DatasetInspection)
-async def inspect_dataset(file: UploadFile = File(...)) -> DatasetInspection:
+async def inspect_dataset(
+    file: UploadFile = File(...), user_id: str | None = Depends(get_current_user_id)
+) -> DatasetInspection:
     _purge_expired()
     filename = (file.filename or "").replace("\\", "/").split("/")[-1][:200]
     try:
@@ -94,6 +103,7 @@ async def inspect_dataset(file: UploadFile = File(...)) -> DatasetInspection:
         filename=filename,
         frame=frame,
         expires_at=datetime.now(timezone.utc) + timedelta(seconds=settings.dataset_ttl_seconds),
+        owner_id=user_id,
     )
     suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else "unknown"
     return DatasetInspection(
@@ -107,8 +117,10 @@ async def inspect_dataset(file: UploadFile = File(...)) -> DatasetInspection:
 
 
 @router.post("/{dataset_id}/cleaning-preview", response_model=CleaningPreview)
-def cleaning_preview(dataset_id: str, options: CleaningOptions) -> CleaningPreview:
-    dataset = _get_dataset(dataset_id)
+def cleaning_preview(
+    dataset_id: str, options: CleaningOptions, user_id: str | None = Depends(get_current_user_id)
+) -> CleaningPreview:
+    dataset = _get_dataset(dataset_id, user_id)
     cleaned, duplicates, empty_rows, trimmed_cells = _cleaned(dataset.frame, options)
     return CleaningPreview(
         before=profile_frame(dataset.frame),
@@ -121,8 +133,10 @@ def cleaning_preview(dataset_id: str, options: CleaningOptions) -> CleaningPrevi
 
 
 @router.post("/{dataset_id}/clean")
-def apply_cleaning(dataset_id: str, options: CleaningOptions) -> DatasetInspection:
-    dataset = _get_dataset(dataset_id)
+def apply_cleaning(
+    dataset_id: str, options: CleaningOptions, user_id: str | None = Depends(get_current_user_id)
+) -> DatasetInspection:
+    dataset = _get_dataset(dataset_id, user_id)
     cleaned, _, _, _ = _cleaned(dataset.frame, options)
     dataset.frame = cleaned
     return DatasetInspection(

@@ -4,6 +4,9 @@ Project changes are recorded here as work completes. Dates use the user's local 
 
 ## Unreleased
 
+- Phase 5: added Supabase Auth, owner-scoped RLS workspaces, private dataset storage, sanitized persisted profiles/results, history, download/delete, and FastAPI bearer validation.
+- Phase 5: provisioned the dedicated Supabase project and verified two migrations; 22 API tests, Ruff, ESLint, optimized build, and live auth gate pass.
+
 - Phase 4: added evidence-only offline explanations, consent-gated Gemini, localhost-only Ollama, validated evidence references, and deterministic fallback.
 - Phase 4: added API/dashboard integration; 21 API tests, Ruff, ESLint, and optimized build pass.
 
