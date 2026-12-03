@@ -4,17 +4,17 @@ DataInsight is an AI-assisted business analytics platform for small businesses. 
 
 ## Current status
 
-**Phases 1–4 complete; Phase 5 is next.** See [ROADMAP.md](ROADMAP.md) for acceptance criteria and progress.
+**Phases 1–5 complete; Phase 6 is in progress.** See [ROADMAP.md](ROADMAP.md) for acceptance criteria and progress.
 
 ## Product principles
 
 - Computed values come from deterministic statistical and ML code.
 - Model choice follows the column types, row count, target, and question; unsupported data receives an explanation instead of a guess.
 - LLM providers are optional. External processing requires explicit per-analysis consent.
-- Uploaded data is transient during Phases 1–4. Persistent accounts and workspaces are a later phase.
+- Uploaded frames used by live analysis are transient in API memory; originals and saved results can be persisted in the authenticated Supabase workspace.
 - Reproducibility, clear limitations, and understandable explanations take priority over model breadth.
 
-## Planned stack
+## Stack
 
 - Web: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Plotly.js.
 - API and jobs: Python, FastAPI, Pandas, NumPy, SciPy, scikit-learn; Statsmodels when a statistical method benefits from it.
@@ -22,9 +22,9 @@ DataInsight is an AI-assisted business analytics platform for small businesses. 
 - Optional explanations: provider adapter for Gemini or a locally hosted Ollama endpoint.
 - Delivery: Docker Compose for local development; deployment targets selected for the actual workload and data residency needs.
 
-## Planned developer workflow
+## Developer workflow
 
-Prerequisites: Node.js LTS, Python 3.12+, and Docker (optional for local services). Exact versions and commands will be pinned in the Phase 1 setup guide when dependencies are selected.
+Prerequisites: Node.js 22, Python 3.12+, and Docker (optional for native development).
 
 ```text
 apps/web/       Next.js UI
@@ -33,7 +33,19 @@ infra/          Docker and deployment configuration
 docs/           Product and engineering decisions
 ```
 
-## Run locally (Phases 1–5)
+## Run locally
+
+### Docker Compose
+
+Copy `.env.example` to `.env` and `apps/api/.env.example` to `apps/api/.env`. Set matching Supabase URL and publishable keys if hosted authentication is required. From the repository root run:
+
+```sh
+docker compose up --build
+```
+
+Open http://localhost:3000. The API health check is at http://localhost:8000/api/v1/health. Compose runs a single API process because uploaded frames live in process memory.
+
+### Native development
 
 Open two terminals from the repository root.
 
@@ -76,7 +88,13 @@ npm run lint
 npm run build
 ```
 
-No secrets belong in source control. `.env.local.example` contains only a safe local API URL.
+No secrets belong in source control. The committed env examples contain only safe defaults/placeholders.
+
+## Deployment
+
+The application ships as separate web and API containers. Set the environment variables in the examples for the relevant service; `NEXT_PUBLIC_*` values are embedded in the web build. See [deployment and operations](docs/DEPLOYMENT.md) for a Render blueprint, alternative hosting guidance, resource boundaries, migrations, backups, and incident recovery.
+
+GitHub Actions runs API tests and lint, web lint and production build, and Docker image builds on pushes and pull requests. The CI workflow is a quality gate; deployment remains an explicit provider configuration.
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 # DataInsight Roadmap
 
-Status: **Phases 0–5 complete. Phase 6 is next.** Phases 1–4 form the first functional MVP; each phase has its own plan, build, verification, and documentation review before moving forward.
+Status: **Phases 0–5 complete. Phase 6 is in progress.** Phases 1–4 form the first functional MVP; each phase has its own plan, build, verification, and documentation review before moving forward.
 
 ## Phase 0 — Product and architecture
 
@@ -19,14 +19,6 @@ Status: **Phases 0–5 complete. Phase 6 is next.** Phases 1–4 form the first 
 **Limitations:** the in-memory dataset registry requires one API worker; multipart parser may briefly spool request bytes to local temporary storage; only the first worksheet is imported; JSON is limited to scalar tabular shapes; visual browser interaction still needs a pass when the browser relay is available.
 
 **Status:** complete.
-
-## Phase 2 — Automated EDA and dashboard
-
-**Plan:** define profiling contract, statistic applicability rules, chart payload limits, and insight evidence format.
-
-**Build:** descriptive stats, distributions, missingness, duplicates, time coverage when applicable, numeric/category associations with caveats, top segments, and Plotly charts; dashboard showing data quality and evidence cards.
-
-**Acceptance:** all displayed figures originate from computed results; unsuitable stats are omitted with reasons; chart sizes are bounded; UI works on mobile and desktop; deterministic fixtures verify key results.
 
 ## Phase 2 — Automated EDA and dashboard
 
@@ -92,6 +84,14 @@ Status: **Phases 0–5 complete. Phase 6 is next.** Phases 1–4 form the first 
 
 **Acceptance:** documented deployment from a clean checkout; health/readiness checks; migration procedure; security and privacy review; representative load and failure tests; no critical secrets or data in logs.
 
+**Delivered so far:** non-root web/API Dockerfiles, standalone Next.js output, Compose health checks, GitHub Actions API/web checks and container builds, environment examples, and deployment/operations docs covering migration, hosting trade-offs, backups, recovery, and incident response.
+
+**Verification:** API suite passes (22 tests) and Ruff passes; web ESLint and optimized production build pass; `git diff --check` passes. Docker is not installed in this workspace, so local image and Compose execution are unverified. CI container builds will provide that verification after push.
+
+**Open before Phase 6 completion:** validate clean-clone Docker Compose startup; exercise real signup/email and second-account RLS/Storage isolation; add/verify edge request-body and rate limits; run authenticated end-to-end and representative load/failure checks; finalize backup restore rehearsal. The API must remain one worker/replica until dataset state is shared.
+
+**Status:** in progress.
+
 ## Phase 7 — Expansion
 
 Possible work, prioritized by customer evidence: SQL connectors, scheduled refresh and alerts, billing/quotas, team collaboration, integrations, scalable job queue, tenant administration, stronger model evaluation, audit tools, and additional deployments. No feature enters this phase without measurable user value and operational ownership.
@@ -106,3 +106,4 @@ Possible work, prioritized by customer evidence: SQL connectors, scheduled refre
 | 2026-12-03 | 3 | Added supervised model selection, clustering, anomaly detection, constrained forecasting, evaluation baselines, and permutation importance. 16 API tests, Ruff, ESLint, and production build pass. |
 | 2026-12-03 | 4 | Added consent-gated Gemini, localhost Ollama, offline evidence summaries, response validation, and dashboard controls. 21 API tests, Ruff, ESLint, and production build pass. |
 | 2026-12-03 | 5 | Added Supabase Auth, RLS-backed private workspaces and file storage, persisted analysis history, delete/export, and API token ownership checks. 22 API tests, Ruff, ESLint, build, live auth gate, and Supabase security advisor pass. |
+| 2026-12-04 | 6 | Added Dockerfiles, Compose, GitHub Actions, and deployment/operations docs. API tests (22), Ruff, web ESLint/build pass. Local Docker execution unavailable; release validation remains open. |
