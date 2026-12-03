@@ -1,0 +1,84 @@
+# DataInsight
+
+DataInsight is an AI-assisted business analytics platform for small businesses. It profiles uploaded datasets, computes verifiable statistics and models, then turns those results into clear business actions. The analytics engine is authoritative; an LLM may explain computed evidence but never supplies metrics or silently receives user data.
+
+## Current status
+
+**Phases 1–3 complete; Phase 4 is next.** See [ROADMAP.md](ROADMAP.md) for acceptance criteria and progress.
+
+## Product principles
+
+- Computed values come from deterministic statistical and ML code.
+- Model choice follows the column types, row count, target, and question; unsupported data receives an explanation instead of a guess.
+- LLM providers are optional. External processing requires explicit per-analysis consent.
+- Uploaded data is transient during Phases 1–4. Persistent accounts and workspaces are a later phase.
+- Reproducibility, clear limitations, and understandable explanations take priority over model breadth.
+
+## Planned stack
+
+- Web: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Plotly.js.
+- API and jobs: Python, FastAPI, Pandas, NumPy, SciPy, scikit-learn; Statsmodels when a statistical method benefits from it.
+- Persistence (Phase 5): Supabase Auth, Postgres, and private Storage with Row Level Security.
+- Optional explanations: provider adapter for Gemini or a locally hosted Ollama endpoint.
+- Delivery: Docker Compose for local development; deployment targets selected for the actual workload and data residency needs.
+
+## Planned developer workflow
+
+Prerequisites: Node.js LTS, Python 3.12+, and Docker (optional for local services). Exact versions and commands will be pinned in the Phase 1 setup guide when dependencies are selected.
+
+```text
+apps/web/       Next.js UI
+apps/api/       FastAPI and analytics modules
+infra/          Docker and deployment configuration
+docs/           Product and engineering decisions
+```
+
+## Run locally (Phase 1)
+
+Open two terminals from the repository root.
+
+```powershell
+# Terminal 1: API
+cd apps/api
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+```powershell
+# Terminal 2: web app
+cd apps/web
+npm install
+Copy-Item .env.local.example .env.local
+npm run dev
+```
+
+Open http://localhost:3000. The API health endpoint is http://localhost:8000/api/v1/health and its interactive schema is at http://localhost:8000/docs.
+
+The API holds parsed frames in process memory for 30 minutes and clears them on expiry or process shutdown. Multipart uploads can briefly use the server’s local temporary-file spool before parsing; the upload is closed after inspection and is not saved as a dataset file. This first implementation is intended for a single API worker. Do not run multiple API workers until transient dataset state is moved to shared storage. Upload limits and allowed browser origins are configurable with `DATAINSIGHT_MAX_UPLOAD_BYTES`, `DATAINSIGHT_MAX_ROWS`, `DATAINSIGHT_MAX_COLUMNS`, `DATAINSIGHT_MAX_CELLS`, `DATAINSIGHT_DATASET_TTL_SECONDS`, and `DATAINSIGHT_ALLOWED_ORIGINS`.
+
+Predictive analysis is also bounded and synchronous: supervised modeling supports up to 100,000 rows and 40 predictor columns, compares two candidates against a baseline, and evaluates once on a holdout. Forecasts are straight-line trends without seasonal modeling or confidence intervals. Clusters and anomaly flags are exploratory review aids. These results are not business guarantees.
+
+To verify the implementation:
+
+```powershell
+# From apps/api
+python -m pytest
+
+# From apps/web
+npm run lint
+npm run build
+```
+
+No secrets belong in source control. `.env.local.example` contains only a safe local API URL.
+
+## Documentation
+
+- [Architecture and data model](ARCHITECTURE.md)
+- [Phased plan and acceptance criteria](ROADMAP.md)
+- [Change history](CHANGELOG.md)
+
+## Security note
+
+Do not upload regulated or highly sensitive data to a public deployment until its hosting region, retention, deletion, access policies, and subprocessors have been reviewed. Phase 1–4 local development is not a claim of production compliance.

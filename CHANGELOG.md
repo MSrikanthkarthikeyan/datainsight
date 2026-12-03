@@ -1,0 +1,15 @@
+# Changelog
+
+Project changes are recorded here as work completes. Dates use the user's local timezone (Asia/Kolkata).
+
+## Unreleased
+
+- Phase 3: added deterministic task selection, leakage-safe preprocessing and CV, holdout metrics and baselines, clustering, anomaly screening, chronological trend forecasts, and permutation importance.
+- Phase 3: added five-mode analysis controls/results in the dashboard and 16 API tests; pytest, Ruff, ESLint, and optimized build pass.
+- Phase 2: added automated EDA statistics, date coverage, category frequencies, Spearman associations, evidence IDs, and a lazy-loaded Plotly dashboard.
+- Phase 2: added EDA unit/API coverage; 11 API tests pass along with Ruff, ESLint, production build, and live HTTP EDA smoke.
+- Phase 1: implemented the Next.js upload workspace and FastAPI CSV/Excel/JSON inspection, profiling, cleaning preview/apply, bounded transient storage, and expiry cleanup.
+- Phase 1: added API tests (9 passing), Ruff checks, ESLint, production build verification, and a live HTTP upload/cleaning smoke check.
+- Phase 1: recorded current limits (single API worker, first worksheet only, scalar tabular JSON, short-lived multipart temp spool) and the unavailable interactive browser check.
+- Phase 0: documented product scope, stack trade-offs, architecture, transient-data and explicit-consent boundaries, proposed persistence model, API outline, repository layout, and phase acceptance criteria.
+- Phase 0: confirmed the workspace was empty before project documentation was added.
