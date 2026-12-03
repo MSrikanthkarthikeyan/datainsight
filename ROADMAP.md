@@ -86,7 +86,7 @@ Status: **Phases 0–5 complete. Phase 6 is in progress.** Phases 1–4 form the
 
 **Delivered so far:** non-root web/API Dockerfiles, standalone Next.js output, Compose health checks, GitHub Actions API/web checks and container builds, environment examples, and deployment/operations docs covering migration, hosting trade-offs, backups, recovery, and incident response.
 
-**Verification:** API suite passes (22 tests) and Ruff passes; web ESLint and optimized production build pass; `git diff --check` passes. Docker is not installed in this workspace, so local image and Compose execution are unverified. CI container builds will provide that verification after push.
+**Verification:** API suite passes (22 tests) and Ruff passes; web ESLint and optimized production build pass; the first GitHub Actions run passed API/web jobs and both image builds. A Compose startup and HTTP smoke check is being added to CI because Docker is not installed in this workspace.
 
 **Open before Phase 6 completion:** validate clean-clone Docker Compose startup; exercise real signup/email and second-account RLS/Storage isolation; add/verify edge request-body and rate limits; run authenticated end-to-end and representative load/failure checks; finalize backup restore rehearsal. The API must remain one worker/replica until dataset state is shared.
 
