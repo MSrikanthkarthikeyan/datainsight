@@ -34,6 +34,7 @@ type EDAResult = {
 };
 type MLTask = "classification" | "regression" | "clustering" | "anomaly" | "forecast";
 type MLResult = { status: "complete" | "unsupported"; task: MLTask; summary: string; rationale: string[]; metrics: Record<string, number>; baseline_metrics: Record<string, number>; selected_model: string | null; row_count: number; feature_count: number; details: Record<string, unknown> };
+type InsightResult = { provider: "offline" | "ollama" | "gemini"; status: "complete" | "fallback"; summary: string; claims: { evidence_ids: string[]; observation: string; recommendation: string }[]; evidence: { id: string; fact: string }[]; notice?: string | null };
 type CleaningOptions = { drop_duplicate_rows: boolean; drop_empty_rows: boolean; trim_strings: boolean };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -88,6 +89,11 @@ export default function Home() {
   const [dateColumn, setDateColumn] = useState("");
   const [mlResult, setMlResult] = useState<MLResult | null>(null);
   const [isModeling, setIsModeling] = useState(false);
+  const [insightProvider, setInsightProvider] = useState<"offline" | "ollama" | "gemini">("offline");
+  const [externalConsent, setExternalConsent] = useState(false);
+  const [insightSource, setInsightSource] = useState<"eda" | "ml">("eda");
+  const [insights, setInsights] = useState<InsightResult | null>(null);
+  const [isExplaining, setIsExplaining] = useState(false);
 
   const inspectFile = useCallback(async (selected: File) => {
     setError(""); setCleaning(null); setEda(null); setMlResult(null); setInspection(null); setFile(selected); setIsUploading(true);
@@ -160,6 +166,19 @@ export default function Home() {
       setMlResult(await response.json());
     } catch (reason) { setError(getErrorMessage(reason)); }
     finally { setIsModeling(false); }
+  }
+  async function runExplanation() {
+    if (!inspection) return;
+    setIsExplaining(true); setError(""); setInsights(null);
+    try {
+      const response = await fetch(`${API_URL}/api/v1/analyses/explain`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dataset_id: inspection.dataset_id, analysis: insightSource, task: insightSource === "ml" ? mlTask : undefined, target: insightSource === "ml" ? mlTarget || undefined : undefined, date_column: insightSource === "ml" ? dateColumn || undefined : undefined, provider: insightProvider, external_data_consent: insightProvider === "gemini" && externalConsent }),
+      });
+      if (!response.ok) throw new Error(await readApiError(response));
+      setInsights(await response.json());
+    } catch (reason) { setError(getErrorMessage(reason)); }
+    finally { setIsExplaining(false); }
   }
   function toggleOption(key: keyof CleaningOptions) {
     setOptions((current) => ({ ...current, [key]: !current[key] }));
@@ -256,6 +275,16 @@ export default function Home() {
                 <Button className="primary-button" disabled={isModeling || ((mlTask === "classification" || mlTask === "regression" || mlTask === "forecast") && !mlTarget) || (mlTask === "forecast" && !dateColumn)} onClick={() => void runModel()}>{isModeling ? "Comparing models…" : "Run analysis"}<span>→</span></Button>
               </div>
               {mlResult && <div className={`model-result ${mlResult.status}`} aria-live="polite"><div><strong>{mlResult.selected_model || "Analysis planner"}</strong><p>{mlResult.summary}</p></div>{mlResult.status === "complete" && <><div className="model-metrics">{Object.entries(mlResult.metrics).map(([key, value]) => <span key={key}><small>{key.replaceAll("_", " ")}</small><strong>{Number(value).toLocaleString(undefined,{maximumFractionDigits:3})}</strong></span>)}</div><details><summary>How this was selected</summary><ul>{mlResult.rationale.map((item) => <li key={item}>{item}</li>)}</ul>{mlResult.baseline_metrics && <p>Baseline scores: {Object.entries(mlResult.baseline_metrics).map(([key,value]) => `${key.replaceAll("_"," ")} ${Number(value).toFixed(3)}`).join(" · ")}</p>}{Array.isArray(mlResult.details.permutation_importance) && <div className="importance-list"><strong>Feature importance · permutation score change</strong>{(mlResult.details.permutation_importance as {field:string;score_change:number}[]).map((item) => <span key={item.field}>{item.field}<b>{item.score_change.toFixed(3)}</b></span>)}<small>Changing a field’s values affected this model score by the amount shown. This is not causal evidence.</small></div>}{Array.isArray(mlResult.details.forecast) && <div className="forecast-list">{(mlResult.details.forecast as {date:string;value:number}[]).map((point) => <span key={point.date}>{new Date(point.date).toLocaleDateString()}: {point.value.toLocaleString(undefined,{maximumFractionDigits:2})}</span>)}</div>}</details></>}</div>}
+            </section>
+            <section className="model-planner insight-planner" aria-labelledby="insight-title">
+              <div className="eda-heading"><div><span className="section-kicker">EVIDENCE-BASED EXPLANATION</span><h2 id="insight-title">Turn results into next steps</h2><p>Insights are based on recomputed statistics and model results. No raw rows are sent to AI providers.</p></div><span className="computed-badge">Offline by default</span></div>
+              <div className="planner-controls">
+                <label>Evidence source<select value={insightSource} onChange={(event) => setInsightSource(event.target.value as "eda" | "ml")}><option value="eda">Exploratory analysis</option><option value="ml">Predictive analysis</option></select></label>
+                <label>Explanation provider<select value={insightProvider} onChange={(event) => setInsightProvider(event.target.value as "offline" | "ollama" | "gemini")}><option value="offline">Local deterministic summary</option><option value="ollama">Local Ollama</option><option value="gemini">Gemini API</option></select></label>
+                {insightProvider === "gemini" && <label className="consent-row"><input type="checkbox" checked={externalConsent} onChange={(event) => setExternalConsent(event.target.checked)} />I consent to send aggregate analysis evidence to Google Gemini for this request.</label>}
+                <Button className="primary-button" disabled={isExplaining || (insightProvider === "gemini" && !externalConsent) || (insightSource === "ml" && ["classification", "regression", "forecast"].includes(mlTask) && !mlTarget) || (insightSource === "ml" && mlTask === "forecast" && !dateColumn)} onClick={() => void runExplanation()}>{isExplaining ? "Preparing explanation…" : "Generate explanation"}<span>→</span></Button>
+              </div>
+              {insights && <div className={`insight-result ${insights.status}`} aria-live="polite"><strong>{insights.summary}</strong>{insights.notice && <p>{insights.notice}</p>}<div className="insight-cards">{insights.claims.map((claim, index) => <article key={`${claim.evidence_ids.join("-")}-${index}`}><span>{claim.evidence_ids.join(", ")}</span><p>{claim.observation}</p><small>Suggested next step</small><p>{claim.recommendation}</p></article>)}</div>{insights.evidence.length > 0 && <details><summary>View computed evidence ({insights.evidence.length})</summary><ul>{insights.evidence.map((item) => <li key={item.id}><b>{item.id}</b> {item.fact}</li>)}</ul></details>}</div>}
             </section>
 
             <section className="preview-section"><div className="section-heading"><div><span className="section-kicker">A QUICK LOOK</span><h2>Data preview</h2></div><span className="preview-count">First {formatNumber(inspection.preview.length)} rows</span></div><div className="columns-card table-preview"><div className="table-scroll"><table><thead><tr>{inspection.profile.columns.map((column) => <th key={column.name}>{column.name}</th>)}</tr></thead><tbody>{inspection.preview.slice(0, 8).map((row, rowIndex) => <tr key={rowIndex}>{inspection.profile.columns.map((column) => <td key={`${rowIndex}-${column.name}`}>{formatCell(row[column.name])}</td>)}</tr>)}</tbody></table></div></div></section>

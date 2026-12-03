@@ -1,6 +1,6 @@
 # DataInsight Roadmap
 
-Status: **Phases 0–3 complete. Phase 4 is next.** Phases 1–4 form the first functional MVP; each phase has its own plan, build, verification, and documentation review before moving forward.
+Status: **Phases 0–4 complete. Phase 5 is next.** Phases 1–4 form the first functional MVP; each phase has its own plan, build, verification, and documentation review before moving forward.
 
 ## Phase 0 — Product and architecture
 
@@ -62,6 +62,14 @@ Status: **Phases 0–3 complete. Phase 4 is next.** Phases 1–4 form the first 
 
 **Acceptance:** AI cannot create or modify metric values; each claim links to a known evidence ID or is rejected; consent-off makes no provider request; provider failures preserve all deterministic dashboard functionality; prompts and responses do not log raw records.
 
+**Build delivered:** Added `/api/v1/analyses/explain` with offline deterministic summaries, localhost-only Ollama support, and Gemini REST support. The API recomputes EDA/ML from the transient dataset, sends only bounded aggregate evidence, checks Gemini consent server-side, validates every returned evidence reference, and falls back to deterministic claims on provider errors. Added dashboard controls with Gemini consent and a computed evidence disclosure.
+
+**Verification:** 21 API tests pass including consent-off request blocking, invalid evidence fallback, and evidence minimization; Ruff, ESLint and optimized Next build pass. One Starlette/httpx test-client deprecation warning remains.
+
+**Limitations:** generated advice remains a suggestion for human review; provider response validation enforces evidence IDs but cannot prove prose is semantically faithful. No provider key is configured in this workspace, so live Gemini generation was not exercised. Ollama needs a separately installed local model.
+
+**Status:** complete.
+
 ## Phase 5 — Authentication and persistent workspaces
 
 **Plan:** finalize ownership, retention/deletion, RLS, Storage access, migration and backup decisions.
@@ -88,3 +96,4 @@ Possible work, prioritized by customer evidence: SQL connectors, scheduled refre
 | 2026-12-03 | 1 | Built upload/profile/cleaning flow. 9 API tests, Ruff, ESLint, production build, and live HTTP upload smoke pass. |
 | 2026-12-03 | 2 | Added computed EDA, bounded Plotly chart payloads, and evidence-backed findings. 11 API tests, lint/build, and live API smoke pass. |
 | 2026-12-03 | 3 | Added supervised model selection, clustering, anomaly detection, constrained forecasting, evaluation baselines, and permutation importance. 16 API tests, Ruff, ESLint, and production build pass. |
+| 2026-12-03 | 4 | Added consent-gated Gemini, localhost Ollama, offline evidence summaries, response validation, and dashboard controls. 21 API tests, Ruff, ESLint, and production build pass. |

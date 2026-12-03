@@ -139,3 +139,29 @@ class MLResult(BaseModel):
     feature_count: int = 0
     seed: int = 42
     details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExplainRequest(BaseModel):
+    dataset_id: str
+    analysis: Literal["eda", "ml"] = "eda"
+    task: Literal["classification", "regression", "clustering", "anomaly", "forecast"] | None = None
+    target: str | None = None
+    date_column: str | None = None
+    horizon: int = Field(default=7, ge=1, le=90)
+    provider: Literal["offline", "ollama", "gemini"] = "offline"
+    external_data_consent: bool = False
+
+
+class InsightClaim(BaseModel):
+    evidence_ids: list[str]
+    observation: str
+    recommendation: str
+
+
+class InsightResult(BaseModel):
+    provider: Literal["offline", "ollama", "gemini"]
+    status: Literal["complete", "fallback"]
+    summary: str
+    claims: list[InsightClaim]
+    evidence: list[dict[str, Any]]
+    notice: str | None = None

@@ -4,6 +4,9 @@ Project changes are recorded here as work completes. Dates use the user's local 
 
 ## Unreleased
 
+- Phase 4: added evidence-only offline explanations, consent-gated Gemini, localhost-only Ollama, validated evidence references, and deterministic fallback.
+- Phase 4: added API/dashboard integration; 21 API tests, Ruff, ESLint, and optimized build pass.
+
 - Phase 3: added deterministic task selection, leakage-safe preprocessing and CV, holdout metrics and baselines, clustering, anomaly screening, chronological trend forecasts, and permutation importance.
 - Phase 3: added five-mode analysis controls/results in the dashboard and 16 API tests; pytest, Ruff, ESLint, and optimized build pass.
 - Phase 2: added automated EDA statistics, date coverage, category frequencies, Spearman associations, evidence IDs, and a lazy-loaded Plotly dashboard.

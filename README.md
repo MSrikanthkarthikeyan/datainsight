@@ -4,7 +4,7 @@ DataInsight is an AI-assisted business analytics platform for small businesses. 
 
 ## Current status
 
-**Phases 1–3 complete; Phase 4 is next.** See [ROADMAP.md](ROADMAP.md) for acceptance criteria and progress.
+**Phases 1–4 complete; Phase 5 is next.** See [ROADMAP.md](ROADMAP.md) for acceptance criteria and progress.
 
 ## Product principles
 
@@ -59,6 +59,8 @@ Open http://localhost:3000. The API health endpoint is http://localhost:8000/api
 The API holds parsed frames in process memory for 30 minutes and clears them on expiry or process shutdown. Multipart uploads can briefly use the server’s local temporary-file spool before parsing; the upload is closed after inspection and is not saved as a dataset file. This first implementation is intended for a single API worker. Do not run multiple API workers until transient dataset state is moved to shared storage. Upload limits and allowed browser origins are configurable with `DATAINSIGHT_MAX_UPLOAD_BYTES`, `DATAINSIGHT_MAX_ROWS`, `DATAINSIGHT_MAX_COLUMNS`, `DATAINSIGHT_MAX_CELLS`, `DATAINSIGHT_DATASET_TTL_SECONDS`, and `DATAINSIGHT_ALLOWED_ORIGINS`.
 
 Predictive analysis is also bounded and synchronous: supervised modeling supports up to 100,000 rows and 40 predictor columns, compares two candidates against a baseline, and evaluates once on a holdout. Forecasts are straight-line trends without seasonal modeling or confidence intervals. Clusters and anomaly flags are exploratory review aids. These results are not business guarantees.
+
+AI explanations are optional. Offline summaries make no provider call. Ollama must be configured to a localhost URL. Gemini requires a server-side `GEMINI_API_KEY`, and the user must enable the per-request consent checkbox. Providers receive bounded aggregate evidence only; they do not receive the uploaded file or raw rows. Set `DATAINSIGHT_GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `DATAINSIGHT_OLLAMA_URL` (default `http://localhost:11434`), and `DATAINSIGHT_OLLAMA_MODEL` (default `llama3.2`) on the API process. Provider failures fall back to deterministic evidence-linked summaries.
 
 To verify the implementation:
 

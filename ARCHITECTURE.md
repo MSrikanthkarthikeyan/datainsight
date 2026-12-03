@@ -118,10 +118,8 @@ Before Phase 5, review Supabase RLS policies for every table and Storage operati
 - `POST /api/v1/datasets/inspect` — multipart file, returns transient dataset ID, schema, preview, quality summary.
 - `POST /api/v1/datasets/{id}/cleaning-preview` — proposed cleaning actions and before/after counts.
 - `POST /api/v1/analyses/eda` — computed numeric/category/date summaries, associations, bounded chart bins, and evidence-backed findings.
-- `POST /api/v1/analyses/eda` — profile and EDA results.
-- `POST /api/v1/analyses/plan` — eligible techniques, prerequisites, and rationale.
-- `POST /api/v1/analyses/run` — selected objective/config; returns result or bounded job handle.
-- `POST /api/v1/insights/explain` — optional provider call with explicit consent and summarized evidence only.
+- `POST /api/v1/analyses/ml` — deterministic planner and execution for supervised, unsupervised, anomaly, and forecasting tasks.
+- `POST /api/v1/analyses/explain` — offline summary or optional provider call with explicit Gemini consent and aggregate evidence only.
 - `GET /api/v1/health` — liveness/readiness distinction.
 
 The contract evolves with each phase. No route accepts arbitrary code or free-form SQL. The first implementation keeps dataset frames in a process-local in-memory registry and therefore runs as a single API worker; TTL cleanup runs every 15 seconds and process shutdown clears the registry. EDA caps interactive charts at eight, distributions at 24 bins, numeric associations at the 12 eligible numeric fields with the strongest computed correlations, and returned associations at eight.
@@ -133,3 +131,8 @@ The contract evolves with each phase. No route accepts arbitrary code or free-fo
 - Add XGBoost where it outperforms the scikit-learn candidates on supported datasets and the packaging cost is justified.
 - Add LangGraph only for multi-step stateful workflows with observable value over ordinary service orchestration.
 - Consider DuckDB for local SQL analytics/interchange if actual workloads need it; it is not required for the first CSV-to-insight loop.
+
+
+### Implemented AI boundary (Phase 4)
+
+The explanation endpoint recomputes its requested analysis from the server-side transient dataset; clients cannot submit fabricated metrics as facts. The provider adapter receives only bounded summary/evidence strings and never a file or row payload. Gemini is blocked unless per-request consent is true. Ollama URLs are restricted to localhost to avoid forwarding data to an arbitrary network service. Provider responses are capped, parsed as JSON, and every returned claim must cite known evidence IDs; invalid output falls back to a deterministic evidence summary. This validation checks references, not the semantic truth of prose, so generated recommendations remain suggestions for review.

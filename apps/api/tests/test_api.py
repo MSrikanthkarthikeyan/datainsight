@@ -68,3 +68,20 @@ def test_ml_analysis_endpoint_runs_against_uploaded_dataset() -> None:
         assert result.status_code == 200
         assert result.json()["status"] == "complete"
         assert result.json()["metrics"]["mae"] >= 0
+
+
+def test_explanation_endpoint_returns_offline_evidence_without_provider() -> None:
+    rows = "sales\n" + "".join(f"{value}\n" for value in range(1, 13))
+    with TestClient(app) as client:
+        upload = client.post(
+            "/api/v1/datasets/inspect",
+            files={"file": ("sales.csv", rows.encode(), "text/csv")},
+        )
+        result = client.post(
+            "/api/v1/analyses/explain",
+            json={"dataset_id": upload.json()["dataset_id"], "provider": "offline"},
+        )
+        assert result.status_code == 200
+        assert result.json()["status"] == "complete"
+        assert result.json()["provider"] == "offline"
+        assert result.json()["evidence"]
