@@ -66,6 +66,22 @@ jobs:
           done
           docker compose logs
           exit 1
+      - name: Smoke test upload and EDA flow
+        shell: bash
+        run: |
+          cat > /tmp/datainsight-sales.csv <<'CSV'
+          units,revenue
+          1,12
+          2,19
+          3,27
+          4,33
+          5,42
+          CSV
+          upload=$(curl --fail --silent -F "file=@/tmp/datainsight-sales.csv" http://localhost:8000/api/v1/datasets/inspect)
+          dataset_id=$(python -c 'import json,sys; print(json.load(sys.stdin)["dataset_id"])' <<< "$upload")
+          eda=$(curl --fail --silent -H 'Content-Type: application/json' \
+            -d "{\"dataset_id\":\"$dataset_id\"}" http://localhost:8000/api/v1/analyses/eda)
+          python -c 'import json,sys; result=json.load(sys.stdin); assert result["numeric_summaries"]; print("Upload and EDA smoke passed")' <<< "$eda"
       - name: Stop containers
         if: always()
         run: docker compose down --volumes
