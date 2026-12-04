@@ -4,7 +4,7 @@
 
 Deploy `apps/web` and `apps/api` as separate containers. The API is deliberately configured for exactly one worker and one replica: uploaded DataFrames are held in RAM with a 30-minute TTL. Restarting or sleeping the API expires active analyses. Do not enable autoscaling or multiple workers until dataset state is moved to a shared, owner-scoped store and jobs have idempotent persistence.
 
-The API upload cap defaults to 20 MiB, with maximum 250,000 rows, 200 columns, and 5,000,000 cells. Supervised model runs cap at 100,000 rows and 40 predictors. Set appropriate host request-body limits as well; multipart parsing can use temporary disk before the route applies its byte cap. Use a trusted edge/WAF rate limit for upload, analysis, and explain endpoints. The current application does not implement distributed rate limiting.
+The API upload cap defaults to 20 MiB, with maximum 250,000 rows, 200 columns, and 5,000,000 cells. Supervised model runs cap at 100,000 rows and 40 predictors. The API rejects declared oversized upload bodies before multipart parsing, limits uploads to 10/minute per caller, and limits ML/explain requests to 30/minute per caller. Authenticated callers are keyed by a one-way digest of their bearer token; anonymous development traffic is keyed by the ASGI peer address. Set host request-body limits as well because chunked requests can omit `Content-Length`. Multipart parsing can use temporary disk before the route applies its file-byte cap. The in-process limiter is bounded and protects one API process only; configure trusted edge/WAF request-size and rate limits for distributed protection and as a first layer against chunked/unauthenticated traffic before public launch.
 
 ## Container build
 

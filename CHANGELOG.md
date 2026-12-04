@@ -7,6 +7,7 @@ Project changes are recorded here as work completes. Dates use the user's local 
 - Phase 6: added non-root Docker images for the Next.js and FastAPI services, Docker Compose, GitHub Actions CI, and release deployment/operations guidance.
 - Phase 6: documented process-local dataset limits, request size boundaries, edge rate-limit requirement, backup/recovery steps, and free-tier hosting trade-offs.
 - Phase 6: GitHub Actions passed API tests/lint, web lint/build, Docker Compose builds and startup, plus HTTP smoke probes for both services.
+- Phase 6: added a bounded in-process sliding-window limiter for upload and expensive analysis calls, early declared upload-size rejection, and middleware tests (25 API tests pass).
 - Phase 5: added Supabase Auth, owner-scoped RLS workspaces, private dataset storage, sanitized persisted profiles/results, history, download/delete, and FastAPI bearer validation.
 - Phase 5: provisioned the dedicated Supabase project and verified two migrations; 22 API tests, Ruff, ESLint, optimized build, and live auth gate pass.
 

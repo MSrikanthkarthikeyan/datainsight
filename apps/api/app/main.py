@@ -11,6 +11,7 @@ from app.api.datasets import (
 )
 from app.api.analyses import router as analyses_router
 from app.config import settings
+from app.middleware import RequestGuardMiddleware
 
 
 async def _expire_transient_data() -> None:
@@ -44,6 +45,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],
 )
+app.add_middleware(RequestGuardMiddleware)
 app.include_router(datasets_router)
 app.include_router(analyses_router)
 

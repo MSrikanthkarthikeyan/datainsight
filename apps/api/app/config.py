@@ -9,6 +9,8 @@ class Settings:
     max_columns: int = int(os.getenv("DATAINSIGHT_MAX_COLUMNS", 200))
     max_cells: int = int(os.getenv("DATAINSIGHT_MAX_CELLS", 5_000_000))
     dataset_ttl_seconds: int = int(os.getenv("DATAINSIGHT_DATASET_TTL_SECONDS", 1800))
+    upload_requests_per_minute: int = int(os.getenv("DATAINSIGHT_UPLOADS_PER_MINUTE", 10))
+    analysis_requests_per_minute: int = int(os.getenv("DATAINSIGHT_ANALYSES_PER_MINUTE", 30))
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     supabase_url: str = os.getenv("DATAINSIGHT_SUPABASE_URL", "")
     supabase_publishable_key: str = os.getenv("DATAINSIGHT_SUPABASE_PUBLISHABLE_KEY", "")
