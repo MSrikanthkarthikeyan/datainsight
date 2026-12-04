@@ -8,7 +8,7 @@ The API upload cap defaults to 20 MiB, with maximum 250,000 rows, 200 columns, a
 
 ## Container build
 
-The Dockerfiles use Python 3.12 and Node 22, run as non-root users, and include health checks/standalone web output. Build from the repository root with Docker Compose for local use. For a public host, build the API from `apps/api` and web from `apps/web`, then configure the variables below. `NEXT_PUBLIC_*` values are compiled into the web build and require a rebuild when changed.
+The Dockerfiles use Python 3.12 and Node 22, run as non-root users, and include health checks for both the API and web app; Next.js uses standalone output. Build from the repository root with Docker Compose for local use. For a public host, build the API from `apps/api` and web from `apps/web`, then configure the variables below. `NEXT_PUBLIC_*` values are compiled into the web build and require a rebuild when changed.
 
 ### API environment
 
